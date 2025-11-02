@@ -1,80 +1,212 @@
-import React from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Send, User, Volume2 } from "lucide-react";
+import React, { useState } from "react";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
-export default function ExpertChat({
-  chatOpen,
-  setChatOpen,
-  messages,
-  input,
-  setInput,
-  handleSend,
-  handleReadLastExpert,
-  isSpeaking,
-}) {
+const genAI = new GoogleGenerativeAI("AIzaSyA590wqcv4IQD6xIHUYe3k_er4gGwDoPAQ");
+
+export default function App({chatOpen}) {
+  const [messages, setMessages] = useState([
+    { text: "👋 Hello / హలో! I'm your Farm Assistant. Tell me your crop issue.", sender: "bot" },
+  ]);
+  const [input, setInput] = useState("");
+  const [language, setLanguage] = useState("en");
+  const [listening, setListening] = useState(false);
+  const [count, setCount] = useState(0);
+
+  const addMessage = (text, sender) => {
+    setMessages((prev) => [...prev, { text, sender }]);
+  };
+
+  const speak = (text) => {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = language === "te" ? "te-IN" : "en-IN";
+    speechSynthesis.speak(utter);
+  };
+
+  const getGeminiResponse = async (msg) => {
+    try {
+      const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+      const prompt =
+        language === "te"
+          ? `మీరు ఒక వ్యవసాయ సహాయకుడు. రైతు పంట వ్యాధులు మరియు సమస్యలు అడుగుతున్నాడు. సరళమైన సమాధానం ఇవ్వండి: ${msg}`
+          : `You are a friendly farm assistant helping a farmer identify crop diseases. Reply simply: ${msg}`;
+
+      const result = await model.generateContent(prompt);
+      let reply = result.response.text();
+
+      if (count >= 3) {
+        reply +=
+          language === "te"
+            ? "\n📷 మీరు పంట చిత్రం స్కాన్ చేస్తే ఖచ్చితమైన వ్యాధిని తెలుసుకోవచ్చు."
+            : "\n📷 You can scan your crop image to know the exact disease.";
+        setCount(0);
+      } else {
+        setCount(count + 1);
+      }
+
+      addMessage(reply, "bot");
+      speak(reply);
+    } catch (err) {
+      addMessage("❌ Error fetching AI response. Try again.", "bot");
+      console.error(err);
+    }
+  };
+
+  const handleSend = () => {
+    if (!input.trim()) return;
+    addMessage(input, "user");
+    getGeminiResponse(input);
+    setInput("");
+  };
+
+  // Voice Input
+  const handleVoice = () => {
+    if (!("webkitSpeechRecognition" in window)) {
+      alert("Voice input not supported in this browser.");
+      return;
+    }
+
+    const recognition = new window.webkitSpeechRecognition();
+    recognition.lang = language === "te" ? "te-IN" : "en-IN";
+    recognition.interimResults = false;
+
+    recognition.onstart = () => setListening(true);
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      addMessage(transcript, "user");
+      getGeminiResponse(transcript);
+    };
+
+    recognition.start();
+  };
+  if(!chatOpen) return null;
   return (
-    <AnimatePresence>
-      {chatOpen && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 20 }}
-          className="absolute inset-0 bg-white/95 backdrop-blur-sm flex flex-col"
+    <div
+      style={{
+        background: "#f1f8e9",
+        height: "100vh",
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        fontFamily: "Poppins, sans-serif",
+      }}
+    >
+      <div
+        style={{
+          width: 400,
+          background: "#fff",
+          borderRadius: "15px",
+          boxShadow: "0 0 10px rgba(0,0,0,0.2)",
+          display: "flex",
+          flexDirection: "column",
+          height: "580px",
+        }}
+      >
+        <div
+          style={{
+            background: "#2e7d32",
+            color: "#fff",
+            padding: "10px",
+            textAlign: "center",
+            fontWeight: "600",
+          }}
         >
-          <div className="flex justify-between items-center px-5 py-3 bg-gradient-to-r from-[#e8f5e9] to-[#f4fce3] border-b">
-            <div className="font-semibold text-[#21502f] flex items-center gap-2">
-              <User size={18} /> Expert Chat
+          🌾 Gemini Farm Chatbot
+        </div>
+
+        {/* Language Switch */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            padding: "10px",
+            background: "#f9f9f9",
+            borderBottom: "1px solid #ccc",
+          }}
+        >
+          <span>Language:</span>
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            style={{ padding: "4px", borderRadius: "6px" }}
+          >
+            <option value="en">English</option>
+            <option value="te">తెలుగు (Telugu)</option>
+          </select>
+        </div>
+
+        {/* Chat area */}
+        <div
+          style={{
+            flex: 1,
+            padding: "10px",
+            overflowY: "auto",
+          }}
+        >
+          {messages.map((m, i) => (
+            <div
+              key={i}
+              style={{
+                background: m.sender === "bot" ? "#e8f5e9" : "#cce5ff",
+                padding: "8px 10px",
+                borderRadius: "10px",
+                margin: "6px 0",
+                width: "fit-content",
+                maxWidth: "80%",
+                alignSelf: m.sender === "bot" ? "flex-start" : "flex-end",
+              }}
+            >
+              {m.text}
             </div>
-            <button
-              onClick={() => setChatOpen(false)}
-              className="text-[#5b6b57] font-bold text-lg"
-            >
-              ×
-            </button>
-          </div>
+          ))}
+        </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {messages.map((msg, i) => (
-              <div
-                key={i}
-                className={`max-w-[80%] p-3 rounded-2xl text-sm ${
-                  msg.sender === "user"
-                    ? "bg-[#e7fbe7] self-end ml-auto"
-                    : "bg-[#fff8e5] text-[#4b5d4a]"
-                }`}
-              >
-                {msg.text}
-              </div>
-            ))}
-          </div>
-
-          <div className="flex items-center p-3 border-t bg-[#f9faf8]">
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Type your question..."
-              className="flex-1 px-3 py-2 rounded-full border text-sm outline-none"
-            />
-            <button
-              onClick={handleSend}
-              className="ml-2 p-2 bg-[#dff0d8] rounded-full"
-            >
-              <Send size={16} className="text-[#184c2b]" />
-            </button>
-            <button
-              onClick={handleReadLastExpert}
-              className="ml-2 p-2 bg-[#e8fce8] rounded-full text-[#1f4d2e]"
-            >
-              <motion.span
-                animate={isSpeaking ? { scale: [1, 1.08, 1] } : { scale: 1 }}
-                transition={{ duration: 0.9, repeat: isSpeaking ? Infinity : 0 }}
-              >
-                <Volume2 size={16} />
-              </motion.span>
-            </button>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        {/* Input + mic */}
+        <div style={{ display: "flex", borderTop: "1px solid #ccc" }}>
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={
+              language === "te"
+                ? "మీ సందేశాన్ని టైప్ చేయండి..."
+                : "Type your message..."
+            }
+            onKeyDown={(e) => e.key === "Enter" && handleSend()}
+            style={{
+              flex: 1,
+              border: "none",
+              padding: "10px",
+              outline: "none",
+            }}
+          />
+          <button
+            onClick={handleVoice}
+            style={{
+              background: listening ? "#c62828" : "#43a047",
+              color: "white",
+              border: "none",
+              padding: "10px",
+              cursor: "pointer",
+            }}
+          >
+            🎤
+          </button>
+          <button
+            onClick={handleSend}
+            style={{
+              background: "#2e7d32",
+              color: "white",
+              border: "none",
+              padding: "10px 15px",
+              cursor: "pointer",
+            }}
+          >
+            ➤
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
